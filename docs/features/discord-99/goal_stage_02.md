@@ -50,6 +50,10 @@ Include database migrations, atomic actions, idempotency, revision checks, produ
 
 ## Completion handoff
 
+**Latest verification.** Both PostgreSQL 17.12 integration tests passed with migrations 001 and 002, including a full match across pools and obsolete board isolation. See [current evidence](evidence.md#latest-local-verification).
+
+### Earlier handoff
+
 Status: **PostgreSQL and transport checks passed locally. Live verification outstanding.** Migration 001 and ruleset 1. npm run test:local passed against isolated PostgreSQL 17.12 with separate pools, rollback, duplicate and conflicting actions, fresh-instance restore, missing boards and late edits. npm test passed 10 groups including mocked 429, 403, 404, network and 5xx outcomes. npm run lint, npm run typecheck and npm run build passed after splitting a pool assignment. No external credentials configured. AC-02-04 and AC-02-06 still require Vercel and live long-game evidence. See evidence.md and README.md for environment names and setup.
 
 See [evidence](evidence.md) and [setup](../../../README.md). Resume with an authorized Discord test guild, managed database, Vercel project and human test accounts. Complete the outstanding live checklist only.

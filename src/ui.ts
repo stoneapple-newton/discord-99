@@ -38,9 +38,29 @@ const copy: Record<string, [string, string]> = {
 	recent: ["Recent", "近期紀錄"],
 	cw: ["↻ Clockwise", "↻ 順時針"],
 	ccw: ["↺ Counterclockwise", "↺ 逆時針"],
+	management: [
+		"Host or moderator · /99 cancel",
+		"房主或頻道管理員可用 /99 cancel",
+	],
+	staleTable: [
+		"The table changed. Open the current board and try again.",
+		"牌桌已更新，請開啟目前的牌桌再試一次。",
+	],
+	noBoard: [
+		"A game already exists. A participant can restore the board with /99 table.",
+		"已有遊戲。請由玩家用 /99 table 復原牌桌。",
+	],
+	chooseAgain: [
+		"The game changed. Choose again from the updated options.",
+		"遊戲已更新，請從新選項中重新選擇。",
+	],
+	newLobby: [
+		"Rematch opens a new lobby. Everyone else must join again.",
+		"再開一局會建立新大廳，其他玩家須重新加入。",
+	],
 	"4": ["Reverse", "反轉"],
 	"5": ["Choose", "指定"],
-	J: ["Pass", "跳過"],
+	J: ["Pass", "過牌"],
 	target: ["Choose the next seat", "指定下一位玩家"],
 	warning: [
 		"Red warns of risk. You can still play at 99.",
@@ -52,7 +72,7 @@ const copy: Record<string, [string, string]> = {
 	],
 	guide: [
 		"2–8 players · Five cards each · Start at 0 with a random player, clockwise.\nA = 1. Add A, 2, 3, 6, 7, 8 or 9.\n4 reverses then advances (even with two, the opponent plays). 5 chooses another active player once. J passes. These three keep the total.\n10 ±10 · Q ±20 · K sets 99 even at 99.\nPlay one, draw one. Stay within 0–99. With no legal play on your turn you're out. Keep the total and continue until one survivor wins. Leaving during play forfeits your seat.",
-		"2–8 人，每人五張。從 0 點開始，隨機一人先出，順時針輪流。\nA 算 1。A、2、3、6、7、8、9 加牌面點數。\n4 反轉後換下一位（兩人時仍換對手）。5 指定另一位在場玩家接著出一次，不改方向。J 跳過。這三種牌不改點數。\n10 加減 10，Q 加減 20，K 設為 99（已達 99 也可）。\n出一張補一張，限 0–99 點。輪到時無牌可出即淘汰，點數不歸零。最後一人勝出。中途離開視為棄權。",
+		"2–8 人，每人五張。從 0 點開始，隨機一人先出，順時針輪流。\nA 算 1。A、2、3、6、7、8、9 加牌面點數。\n4 反轉後換下一位（兩人時仍換對手）。5 指定另一位在場玩家接著出一次，不改方向。J 過牌，換下一位。這三種牌不改點數。\n10 加減 10，Q 加減 20，K 設為 99（已達 99 也可）。\n出一張補一張，限 0–99 點。輪到時無牌可出即淘汰，點數不歸零。最後一人勝出。中途離開視為棄權。",
 	],
 	stale: [
 		"The game has changed. Refresh your hand.",
@@ -63,7 +83,14 @@ const copy: Record<string, [string, string]> = {
 		"You can't do that in this seat or turn.",
 		"你的身分或回合無法執行此操作。",
 	],
-	conflict: ["Use the current board.", "請使用目前的牌桌。"],
+	conflict: [
+		"Use the current board. If the message is missing, a participant can restore it with /99 table.",
+		"請使用目前的牌桌。若訊息已刪除，請由玩家用 /99 table 復原。",
+	],
+	superseded: [
+		"The game changed. Use the current board or ask a participant to restore it with /99 table.",
+		"遊戲已更新。請使用目前的牌桌，或由玩家用 /99 table 復原。",
+	],
 	ended: ["Game ended.", "遊戲已結束。"],
 	missing: ["No game here. Use /99 create.", "這裡沒有遊戲，請用 /99 create。"],
 	few: ["At least two players needed.", "至少需要兩人。"],
@@ -170,12 +197,8 @@ export function board(g: Game) {
 		`${t("host")} ${user(g.host)} · ${g.zh ? "繁體中文" : "English"}`,
 		waiting ? `${g.seats.length} / 8 · ${t("hint")}` : turn(g),
 	];
-	if (playing)
-		lines.push(
-			g.zh
-				? "-# 房主或頻道管理員可用 /99 cancel"
-				: "-# Host or moderator · /99 cancel",
-		);
+	if (playing) lines.push(`-# ${t("management")}`);
+	if (!playing && !waiting) lines.push(t("newLobby"));
 	if (g.total >= 90) lines.push(t("warning"));
 	if (g.winner) lines.push(`## 🏆 ${t("winner")} ${user(g.winner)}`);
 	lines.push(
@@ -254,7 +277,7 @@ export function reply(
 		if (pages > 1)
 			rows.push(
 				row(
-					btn(g, `history::${page - 1}`, "◀", !page),
+					btn(g, `history::${Math.max(0, page - 1)}`, "◀", !page),
 					btn(g, `history::${page + 1}`, "▶", page === pages - 1),
 				),
 			);
@@ -272,7 +295,7 @@ export function reply(
 		p?.hand.includes(a.card) &&
 		g.current === a.user
 	) {
-		if (v === "repick") lines.push(t("stale"));
+		if (v === "repick") lines.push(t("chooseAgain"));
 		const c = a.card;
 		lines.push(turn(g), `**${c}**`);
 		if (rank(c) === "5") {
@@ -340,7 +363,11 @@ export function reply(
 			row(btn(g, "hand", `↻ ${t("hand")}`)),
 		);
 	} else {
-		lines.push(t(v === "back" ? "ok" : v));
+		if (v === "conflict" && a.game) lines.push(t("superseded"));
+		else if (v === "conflict" && !g.board) lines.push(t("noBoard"));
+		else if (v === "stale" && !["pick", "play"].includes(a.op))
+			lines.push(t("staleTable"));
+		else lines.push(t(v === "back" ? "ok" : v));
 		if ((v === "hand" || v === "played") && !p)
 			lines.push(t(g.seats.find((s) => s.id === a.user)?.status ?? "denied"));
 		if (g.winner) lines.push(`${t("winner")} ${user(g.winner)}`);

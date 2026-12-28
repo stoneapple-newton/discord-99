@@ -2,7 +2,32 @@
 
 Local candidate, 28 December 2026. No command registration, live database migration, Vercel deployment or Discord client session was performed. No application credentials or hosted database connection were available in the project environment.
 
-## Independent review follow-up
+## Latest local verification
+
+Rechecked the existing candidate on Ubuntu under WSL with Node 24.21.0 and npm 11.19.0. The supplied rules and defaults are unchanged.
+
+- Stage 01. src/http.ts rejects malformed signed card and choice controls. src/flow.ts checks rematch revisions. The targeted game and journey run passed 12 tests before the final copy changes.
+- Stage 02. src/delivery.ts prevents obsolete controls from publishing the current game. tests/database.integration.ts verifies this across rematches and plays a full three-player match through alternating PostgreSQL pools. It checks state before each turn and after previews.
+- Stage 03. src/ui.ts and tests/game.test.ts cover bilingual recovery, rematch guidance and the difference between a stale table and an expired hand. Traditional Chinese now explicitly says that J hands play to the next seat.
+
+| Final command | Local observation |
+| --- | --- |
+| npm run lint | 16 files clean |
+| npm run typecheck | Passed |
+| npm test | 18 passed, zero skipped or failed. Synthetic deferred response took 2.80 ms in one sample with continuation held pending. |
+| npm run test:local | Both integration tests passed via npm run test:integration on disposable PostgreSQL 17.12 with migrations 001 and 002. Discord REST simulated. |
+| npm run build | Passed. The compiled interaction endpoint exported a fetch function. |
+| npm run --silent register -- --dry-run | Parsed /99 with ten subcommands. No registration request. |
+| git diff --check | Passed |
+
+No hosted connection or Discord test credentials were configured. No external deployment or account changes were made. The live checklist below still applies.
+
+### Independent review of changes since 3b72c4e
+
+- Standards. Deployment and integration tests now share scripts/migrations.ts. The component parser checks each supplied physical card against the deck once.
+- Spec. Competing cancellation confirmations produce one commit and one stale response. A delayed 5 preview rebuilds eligible targets after a departure. Obsolete buttons explain the state change and include /99 table recovery even when the saved board link may be broken. Regression checks cover AT-15, AT-24 and AT-33.
+
+## Earlier independent review follow-up
 
 Reviewed root commit c335fe4 against the specification, maintainability guidelines and PostgreSQL recovery requirements. The fixes require migration 002 before deployment. No live service access was used.
 

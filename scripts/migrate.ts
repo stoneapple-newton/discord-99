@@ -1,12 +1,11 @@
-import { readFile } from "node:fs/promises";
 import { database } from "../src/storage.js";
+import { applyMigrations } from "./migrations.js";
 
 try {
 	const pool = database(process.env.DATABASE_URL);
 	try {
-		for (const file of ["001", "002"])
-			await pool.query(await readFile(`migrations/${file}.sql`, "utf8"));
-		console.log("Migrations 001 and 002 applied");
+		await applyMigrations(pool);
+		console.log("Migrations applied");
 	} finally {
 		await pool.end();
 	}

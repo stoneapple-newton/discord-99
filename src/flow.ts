@@ -35,9 +35,12 @@ export function decide(
 			check(Number.isSafeInteger(a.rev), "stale");
 		const player = active(g).find((p) => p.id === a.user);
 		const open = g.phase === "ACTIVE" || g.phase === "LOBBY";
+		if ((a.op === "forfeit" || a.op === "cancelled") && a.rev !== g.rev)
+			throw new Denial("stale");
 		switch (a.op) {
 			case "rematch":
 				check(!open, "conflict");
+				check(a.rev === undefined || a.rev === g.rev, "stale");
 				check(
 					g.seats.some((s) => s.id === a.user) ||
 						(!g.seats.length && g.host === a.user),

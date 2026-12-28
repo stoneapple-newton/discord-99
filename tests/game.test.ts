@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { generateKeyPairSync, sign } from "node:crypto";
 import test from "node:test";
+import { processAction } from "../src/delivery.js";
 import { decide } from "../src/flow.js";
 import {
 	type Action,
@@ -341,6 +342,20 @@ test("signed raw HTTP, private defer independent of continuation", async () => {
 		data: { component_type: 3, custom_id: "123:4:play:5♥", values: ["6"] },
 	});
 	assert.equal(queue[1].choice, "6");
+	for (const custom_id of [
+		"123:4:play:5♥:6",
+		"123:4:play:J♥",
+		"123:4:pick:10♠:+",
+		"123:4:forfeit:Q♥",
+	]) {
+		const response = await send({
+			...base,
+			type: 3,
+			message: { flags: 32832, id: "7" },
+			data: { component_type: 2, custom_id },
+		});
+		assert.equal(response.status, 400);
+	}
 	await send({ ...base, channel: { id: "4", type: 11 } });
 	assert.equal(queue.length, 2);
 });
@@ -385,5 +400,85 @@ test("completed component actions require a revision", () => {
 		const result = decide(g, a(op, "1", { card: "J♥" }));
 		assert.equal(result.view, "stale");
 		assert.equal(result.game, g);
+	}
+});
+
+test("obsolete rematch controls cannot create a new game", () => {
+	const finished = transition(fixture(["J♥", "J♠"]), a("forfeit", "2"));
+	const request = a("rematch", "1", {
+		game: finished.id,
+		message: finished.board,
+		rev: finished.rev - 1,
+	});
+	const rejected = decide(finished, request);
+	assert.equal(rejected.view, "stale");
+	assert.equal(rejected.game, finished);
+	assert.equal(
+		decide(finished, { ...request, rev: finished.rev }).game?.phase,
+		"LOBBY",
+	);
+});
+
+test("both languages distinguish stale table, missing board and rematch guidance", () => {
+	for (const zh of [false, true]) {
+		const g = lobby(a("create", "1", { zh }));
+		const create = a("create", "2");
+		assert.match(JSON.stringify(reply(decide(g, create), create)), /99 table/);
+		g.board = "78";
+		const join = a("join", "2", { game: g.id, message: g.board, rev: 0 });
+		const stale = JSON.stringify(reply(decide(g, join), join));
+		assert.match(stale, zh ? /牌桌已更新/ : /table changed/);
+		assert.match(stale, /channels\/9\/8\/78/);
+		const old = a("rematch", "1", { game: "99", message: "12", rev: 1 });
+		const conflict = JSON.stringify(reply(decide(g, old), old));
+		assert.ok(conflict.includes("/99 table"));
+		assert.ok(conflict.includes("/channels/9/8/78"));
+		const closed = transition(g, a("cancelled"));
+		assert.match(JSON.stringify(board(closed)), zh ? /重新加入/ : /join again/);
+	}
+});
+
+test("a target leaving during publication rebuilds the preview without playing", async () => {
+	const before = fixture(["5♠", "J♥", "J♠"]);
+	const after = transition(before, a("forfeit", "2"));
+	const expected = structuredClone(after);
+	for (const op of ["pick", "play"]) {
+		const request = a(op, "1", {
+			game: before.id,
+			rev: before.rev,
+			card: "5♠",
+			choice: op === "play" ? "2" : undefined,
+		});
+		let panel = "";
+		await processAction(
+			request,
+			{
+				async apply(action) {
+					return decide(op === "play" ? after : before, action);
+				},
+				async publish() {
+					return undefined;
+				},
+				async current() {
+					return after;
+				},
+			},
+			{
+				async exists() {
+					return true;
+				},
+				async board() {
+					return "777";
+				},
+				async reply(data) {
+					panel = JSON.stringify(data);
+				},
+			},
+		);
+		assert.match(panel, /Choose again/);
+		assert.ok(panel.includes([after.id, after.rev, "play", "5♠"].join(":")));
+		assert.ok(panel.includes('"value":"3"'));
+		assert.ok(!panel.includes('"value":"2"'));
+		assert.deepEqual(after, expected);
 	}
 });

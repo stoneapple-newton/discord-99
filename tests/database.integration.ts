@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { randomInt } from "node:crypto";
-import { readFile } from "node:fs/promises";
 import { test } from "node:test";
+import { applyMigrations } from "../scripts/migrations.js";
 import { Discord, processAction } from "../src/delivery.js";
 import type { Transport } from "../src/flow.js";
-import { type Action, type Game, legal } from "../src/game.js";
+import { type Action, type Game, legal, rank } from "../src/game.js";
 import { DeliveryError, database, Postgres } from "../src/storage.js";
 
 const url = process.env.TEST_DATABASE_URL;
@@ -45,8 +45,7 @@ test("PostgreSQL transactions, competing publishers and recovery", async (t) => 
 	});
 	const db = new Postgres(pool, () => 0),
 		second = new Postgres(other, () => 0);
-	for (const file of ["001", "002"])
-		await pool.query(await readFile(`migrations/${file}.sql`, "utf8"));
+	await applyMigrations(pool);
 	console.log(
 		"PostgreSQL",
 		(await pool.query("SHOW server_version")).rows[0].server_version,
@@ -296,7 +295,12 @@ test("PostgreSQL transactions, competing publishers and recovery", async (t) => 
 	);
 	assert.equal(await db.publish(newest, table, fail), "repair");
 	const cancel = action("cancelled", newest.host, { rev: newest.rev });
-	const terminal = (await db.apply(cancel)).game as Game;
+	const confirmations = await Promise.all([
+		db.apply(cancel),
+		second.apply({ ...cancel, id: id() }),
+	]);
+	assert.deepEqual(confirmations.map((o) => o.view).sort(), ["ok", "stale"]);
+	const terminal = confirmations[0].game as Game;
 	assert.equal(terminal.phase, "CANCELLED");
 	const rematch = await db.apply(action("rematch", newest.host));
 	assert.equal(rematch.game?.phase, "LOBBY");
@@ -315,4 +319,88 @@ test("PostgreSQL transactions, competing publishers and recovery", async (t) => 
 	assert.equal(replay.receipt?.revision, after.rev);
 	assert.equal(replay.game, undefined);
 	assert.equal((await db.apply(action("table"))).game?.id, rematch.game?.id);
+	// A participant in both games clicks an obsolete control before the new POST.
+	let conflict = "";
+	await processAction(
+		action("table", newest.host, { game: g.id, message: "2", rev: newest.rev }),
+		db,
+		{
+			...rest,
+			async reply(panel) {
+				conflict = JSON.stringify(panel);
+			},
+		},
+	);
+	assert.match(conflict, /game changed/);
+	assert.match(conflict, /99 table/);
+	assert.equal(posted, 2);
+	assert.ok(rematch.game);
+	assert.equal((await db.current(rematch.game)).board, undefined);
+});
+
+test("a three-player match survives switching PostgreSQL pools every turn", async (t) => {
+	const stores = [
+		new Postgres(database(url), () => 0),
+		new Postgres(database(url), () => 0),
+	];
+	t.after(async () => {
+		for (const store of stores) await store.pool.end();
+	});
+	await applyMigrations(stores[0].pool);
+	const room = id();
+	const command = (op: string, user: string, extra: Partial<Action> = {}) =>
+		action(op, user, { channel: room, ...extra });
+	const rest: Transport = {
+		async exists() {
+			return true;
+		},
+		async board() {
+			return "777";
+		},
+		async reply() {},
+	};
+	const create = command("create", "1");
+	const lobby = (await stores[0].apply(create)).game;
+	assert.ok(lobby);
+	await stores[0].publish(lobby, create, rest);
+	for (const user of ["2", "3"]) await stores[1].apply(command("join", user));
+	let game = (await stores[0].apply(command("start", "1"), rest)).game;
+	assert.ok(game);
+	for (let turn = 0; game.phase === "ACTIVE"; turn++) {
+		assert.ok(turn < 500);
+		const store = stores[turn % 2],
+			other = stores[1 - (turn % 2)];
+		const before: Game = await other.current(game);
+		assert.deepEqual(before, game);
+		const actor = before.current;
+		const card = before.seats
+			.find((s) => s.id === actor)
+			?.hand.find((c) => legal(before, c).length);
+		assert.ok(card);
+		const pick = command("pick", actor, {
+			game: before.id,
+			rev: before.rev,
+			card,
+		});
+		let outcome = await store.apply(pick);
+		if (["5", "10", "Q"].includes(rank(card))) {
+			assert.equal(outcome.view, "pick");
+			assert.deepEqual(await other.current(before), before);
+			outcome = await other.apply(
+				command("play", actor, {
+					game: before.id,
+					rev: before.rev,
+					card,
+					choice: legal(before, card)[0].choice,
+				}),
+			);
+		}
+		assert.equal(outcome.view, "played");
+		assert.ok(outcome.game);
+		game = outcome.game;
+		assert.equal(game.rev, before.rev + 1);
+	}
+	assert.equal(game.phase, "FINISHED");
+	assert.equal(game.winner, game.host);
+	assert.deepEqual(await stores[1].current(game), game);
 });

@@ -52,6 +52,10 @@ Proposed paths: `src/game/`, `src/discord/`, `src/storage/`, `api/interactions.t
 
 ## Completion handoff
 
+**Latest verification.** Signed component validation and stale rematch checks passed in the final 18-test run. See [current evidence](evidence.md#latest-local-verification).
+
+### Earlier handoff
+
 Status: **Local slice verified**. Node 24 in WSL. src game, flow, ui and http implement rules, Store and Transport contracts, Components V2 and raw Ed25519 verification. tests/game.test.ts runs deterministic simulated matches. npm test passed 7 groups after fixing the AT-39 replacement fixture (2.62 ms local defer). npm run typecheck and npm run build passed. npm run lint passed with one warning and informational suggestions. See evidence.md for final coverage. No platform observations.
 
 See [evidence](evidence.md) and [setup](../../../README.md). Resume with an authorized Discord test guild, managed database, Vercel project and human test accounts. Complete the outstanding live checklist only.

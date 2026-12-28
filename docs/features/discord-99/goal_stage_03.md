@@ -45,6 +45,10 @@ Include refined public/private screens, complete localization, clear errors and 
 
 ## Completion handoff
 
+**Latest verification.** Bilingual recovery and rematch copy verified locally. Lint, typecheck, 18 tests, two integration tests, build and registration dry run passed. Client sign-off remains open. See [current evidence](evidence.md#latest-local-verification).
+
+### Earlier handoff
+
 Status: **Candidate prepared. Live sign-off pending.** English and Traditional Chinese lobby, board, hand, sign, target, rules, paginated history, confirmations and result panels are implemented in src/ui.ts. Signed simulations completed both languages. Final npm test passed 13 groups, npm run test:local passed PostgreSQL 17.12, and lint, typecheck and build passed. No deployment or desktop/mobile observation. AC-03-01 through AC-03-04 need the live checks described in the evidence record. AC-03-05 is recorded.
 
 See [evidence](evidence.md) and [setup](../../../README.md). Resume with an authorized Discord test guild, managed database, Vercel project and human test accounts. Complete the outstanding live checklist only.

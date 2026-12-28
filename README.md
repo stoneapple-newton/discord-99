@@ -66,7 +66,7 @@ Run the [live checklist](docs/features/discord-99/evidence.md#live-checklist) in
 
 ## Recovery and operation
 
-- **Stale controls** — use `/99 hand` for your latest cards. If a choice expired, select again. A spectator cannot inspect a hand.
+- **Stale controls** — open the linked current board for lobby actions. If the board is missing, a participant can run `/99 table`. For a stale hand, use `/99 hand` for your latest cards. If a choice expired, select again. A spectator cannot inspect a hand.
 - **Board missing or delayed** — run `/99 table`. A participant can recreate a deleted message. Restore the three channel permissions first if access was denied. After a rate limit wait for the indicated Discord cooldown. An abandoned publishing lease expires after 30 seconds. Then request another refresh.
 - **Uncertain response** — check `/99 table`, history and your hand before trying again. An acknowledgement only starts processing. A move and its interaction receipt commit together. A Discord failure cannot undo the move. Repair is request-driven and needs a later interaction.
 - **Endpoint rejected** — check the public key, application ID, access protection, endpoint path and raw signature headers. Missing configuration returns 503. If storage is unreachable, check TLS, database permissions and migrations 001 and 002. There is no production memory fallback.

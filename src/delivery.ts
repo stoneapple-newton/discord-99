@@ -1,5 +1,5 @@
 import { setTimeout as sleep } from "node:timers/promises";
-import type { Store, Transport } from "./flow.js";
+import { decide, type Store, type Transport } from "./flow.js";
 import type { Action, Game } from "./game.js";
 import { DeliveryError } from "./storage.js";
 import { board, reply } from "./ui.js";
@@ -101,17 +101,28 @@ export async function processAction(
 		const o = await store.apply(a, transport);
 		log.game = o.game?.id;
 		log.revision = o.game?.rev;
-		const error = o.game
-			? await store.publish(o.game, a, transport).catch(() => "pending")
-			: undefined;
+		// A superseded control may link to the current game, but cannot publish it.
+		const error =
+			o.game && o.view !== "conflict"
+				? await store.publish(o.game, a, transport).catch(() => "pending")
+				: undefined;
 		// A board edit can outlast a turn or a forfeit. Never send the earlier hand.
 		if (
 			o.game &&
 			["hand", "pick", "repick", "played", "cancel", "leave"].includes(o.view)
 		) {
 			const latest = await store.current(o.game);
-			if (latest.rev !== o.game.rev && !["hand", "played"].includes(o.view))
-				o.view = "stale";
+			if (latest.rev !== o.game.rev && !["hand", "played"].includes(o.view)) {
+				// Only re-evaluate previews. Never execute a completed choice twice.
+				if (o.view === "pick" || o.view === "repick") {
+					const preview = decide(latest, {
+						...a,
+						op: "pick",
+						choice: undefined,
+					});
+					o.view = preview.view === "repick" ? "repick" : "stale";
+				} else o.view = "stale";
+			}
 			o.game = latest;
 		}
 		log.category = error ?? o.view;

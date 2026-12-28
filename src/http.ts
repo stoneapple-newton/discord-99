@@ -1,7 +1,7 @@
 import { createPublicKey, verify } from "node:crypto";
 import { z } from "zod";
 import { descriptions } from "./commands.js";
-import type { Action } from "./game.js";
+import { type Action, deck, rank } from "./game.js";
 
 const id = z.string().regex(/^\d{1,20}$/);
 const base = z.object({ application_id: id.optional(), type: z.number() });
@@ -104,12 +104,32 @@ function parse(raw: unknown): Action | null {
 		).includes(op)
 	)
 		throw Error();
-	if (
-		d.component_type === 3
-			? op !== "play" || !card?.startsWith("5") || !d.values
-			: !!d.values
-	)
-		throw Error();
+	// Accept only the shapes emitted by the hand, sign, target and history panels.
+	if (card && !deck.includes(card)) throw Error();
+	if (d.component_type === 3) {
+		if (
+			op !== "play" ||
+			!card ||
+			rank(card) !== "5" ||
+			!d.values ||
+			choice !== undefined
+		)
+			throw Error();
+	} else {
+		if (d.values) throw Error();
+		if (op === "pick") {
+			if (!card || choice !== undefined) throw Error();
+		} else if (op === "play") {
+			if (
+				!card ||
+				!["10", "Q"].includes(rank(card)) ||
+				(choice !== "+" && choice !== "-")
+			)
+				throw Error();
+		} else if (op === "history" && priv) {
+			if (card !== "" || !choice || !/^\d{1,10}$/.test(choice)) throw Error();
+		} else if (card !== undefined) throw Error();
+	}
 	return {
 		...a,
 		game: id.parse(game),

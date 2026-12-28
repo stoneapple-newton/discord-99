@@ -23,7 +23,7 @@ Authoritative specification: [feature.md](feature.md). User-supplied requirement
 
 ## Verification commands
 
-See [evidence](evidence.md) for the actual results.
+The [latest local run](evidence.md#latest-local-verification) passed 18 game, HTTP and delivery tests and two isolated PostgreSQL tests. Hosted and client checks remain open.
 
 - `npm run lint`
 - `npm run typecheck`
