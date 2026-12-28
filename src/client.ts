@@ -208,7 +208,8 @@ async function sync(move?: Move) {
 				request: crypto.randomUUID(),
 			}
 		: { op: "read" };
-	const res = await fetch("/.proxy/api/activity", {
+	const res = await fetch("/api/activity", {
+		credentials: "include",
 		method: "POST",
 		headers: { "Content-Type": "application/json" },
 		body: JSON.stringify(body),

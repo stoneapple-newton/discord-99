@@ -32,7 +32,7 @@ createServer(async (req, res) => {
 				.end(bytes);
 			return;
 		}
-		if (path !== "/.proxy/api/activity" || req.method !== "POST") {
+		if (path !== "/api/activity" || req.method !== "POST") {
 			res.writeHead(404).end();
 			return;
 		}
