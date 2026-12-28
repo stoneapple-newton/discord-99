@@ -1,7 +1,7 @@
 import { createPublicKey, verify } from "node:crypto";
 import { z } from "zod";
 import { descriptions } from "./commands.js";
-import { type Action, deck, rank } from "./game.js";
+import { type Action, CPU, deck, rank } from "./game.js";
 
 const id = z.string().regex(/^\d{1,20}$/);
 const base = z.object({ application_id: id.optional(), type: z.number() });
@@ -41,7 +41,7 @@ const command = z.object({
 const component = z.object({
 	custom_id: z.string().max(100),
 	component_type: z.union([z.literal(2), z.literal(3)]),
-	values: z.tuple([id]).optional(),
+	values: z.tuple([z.union([id, z.literal(CPU)])]).optional(),
 });
 const message = z.object({ id, flags: z.number().int() });
 function parse(raw: unknown): Action | null {

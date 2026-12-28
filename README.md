@@ -1,15 +1,15 @@
 # 99 · 九十九
 
-A private game for 2–8 friends in one Discord guild text channel. One bot message shows the table. Only you see your ephemeral hand. The table language is English or Traditional Chinese. The [specification](docs/features/discord-99/feature.md) defines the rules. See [verification and remaining live checks](docs/features/discord-99/evidence.md) before release.
+A private game for 1–8 players in one Discord guild text channel. One bot message shows the table. Only you see your ephemeral hand. The table language is English or Traditional Chinese. The [specification](docs/features/discord-99/feature.md) defines the rules. See [verification and remaining live checks](docs/features/discord-99/evidence.md) before release.
 
 ## Play
 
-1. Run `/99 create` or `/99 create language:zh-TW`. You join as host. Friends press **Join**. The host presses **Start**.
+1. Run `/99 create` or `/99 create language:zh-TW`. You join as host. Press **Play vs CPU** to go first against a computer that picks a random legal move each turn. For multiplayer, let friends press **Join** first, then press **Start**.
 2. Press **My hand**. Wait for your seat to be current and refresh your hand. Pick a card, then choose a sign or an opponent by seat number if prompted. **Back** changes nothing.
 3. Read the board for the next turn. Edits may not generate push notifications. **History** shows public events with paging. Open History on a previous result board to review that match after a rematch. **Leave** during play asks you to confirm a forfeit.
 4. The sole survivor wins. **Rematch** opens a new lobby with only the requester seated. Everyone else joins again.
 
-**Rules.** One standard deck, no jokers. Join order sets seats. Start clockwise at zero with a random player and five cards per player. A adds 1. The 2, 3, 6, 7, 8 and 9 add face value. A 4 reverses and advances, even with two players. A 5 chooses the next player. J passes. These three keep the total. Choose ±10 for 10 and ±20 for Q. K sets 99 even at 99.
+**Rules.** One standard deck, no jokers. Join order sets seats. Start clockwise at zero with a random player in multiplayer and five cards per player. A adds 1. The 2, 3, 6, 7, 8 and 9 add face value. A 4 reverses and advances, even with two players. A 5 chooses the next player. J passes. These three keep the total. Choose ±10 for 10 and ±20 for Q. K sets 99 even at 99.
 
 **House defaults.** Play exactly one and draw one after every successful play. Stay in 0–99 inclusive. A 5 can select only another active player, once, without changing direction. A player unable to move is eliminated without resetting the total. Keep checking in order until someone can play or one player remains. The survivor wins immediately. When the draw pile empties, keep the newest discard and shuffle older discards with privately returned hands.
 

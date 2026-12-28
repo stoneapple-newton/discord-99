@@ -164,4 +164,36 @@ for (const zh of [false, true])
 		await interact("3", button("rematch"));
 		assert.equal(current().phase, "LOBBY");
 		assert.equal(current().seats.length, 1);
+
+		// Start the rematch alone and exercise the signed controls until it ends.
+		assert.match(
+			JSON.stringify(board(current())),
+			zh ? /與電腦對戰/ : /Play vs CPU/,
+		);
+		await interact("3", button("start"));
+		assert.equal(current().seats[1].id, "cpu");
+		assert.equal(current().current, "3");
+		for (let i = 0; current().phase === "ACTIVE"; i++) {
+			assert.ok(i < 1000);
+			assert.equal(current().current, "3");
+			const publicBoard = JSON.stringify(board(current()));
+			assert.ok(!publicBoard.includes("<@cpu>"));
+			for (const card of current().seats[1].hand)
+				assert.ok(!publicBoard.includes(card));
+			const hand = await interact("3", button("hand"));
+			const rev = current().rev;
+			const picked = await interact("3", button("pick", hand), true);
+			if (current().rev === rev)
+				await interact("3", button("play", picked), true);
+			assert.ok(current().rev > rev);
+		}
+		assert.equal(current().phase, "FINISHED");
+		assert.ok(
+			current().events.some((e) => e.actor === "cpu" && e.kind === "play"),
+		);
+		await interact("3", button("rematch"));
+		assert.deepEqual(
+			current().seats.map((s) => s.id),
+			["3"],
+		);
 	});

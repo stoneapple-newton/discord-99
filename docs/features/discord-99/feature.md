@@ -54,8 +54,8 @@ These choices were not explicitly supplied by the user. The first four are the m
 | D-03 | A player who has no legal move when their turn arrives is eliminated. The total stays unchanged. The last active player wins. | This is one elimination match; it does not end at the first loser or reset the total after elimination. |
 | D-04 | A 5 selects another active player, never the player using it. It changes only the next turn. | Seat order and current direction remain unchanged. |
 | D-05 | One standard 52-card deck, no jokers; Ace represents 1; suits have no effect. | A is never 11 and no suit has a special power. |
-| D-06 | Support 2–8 players. | Each physical card appears once; no extra decks are needed. |
-| D-07 | Seats follow join order; start clockwise; choose the first player randomly. | Starting advantage is not reserved for the host. |
+| D-06 | Support 1–8 players. | Each physical card appears once; no extra decks are needed. |
+| D-07 | Seats follow join order; start clockwise; choose the first player randomly in multiplayer. The human goes first in solo play. | Starting advantage is not reserved for the host. |
 | D-08 | 4, 5, and J leave the total unchanged. | Playing a special card does not also add its printed rank. |
 | D-09 | With two players, 4 still passes the turn to the opponent. | Reverse does not become a skip or an extra turn. |
 | D-10 | There is no free pass. J must be played and replaced like every other card. | A player cannot skip voluntarily without a valid card effect. |
@@ -117,8 +117,8 @@ Player states distinguish participating, eliminated, and forfeited players. Pres
 1. `/99 create` creates a lobby in the current supported guild text channel and automatically joins its creator as host.
 2. Reject a conflicting open game with a link to its board. Enforce the one-open-game rule in the database, including simultaneous creates.
 3. Join is idempotent: clicking twice creates one seat. Reject bots and a ninth player.
-4. Only the host may start. Require at least two participants and a usable public board.
-5. On start, shuffle all 52 unique cards, deal five per player, set the total to zero, set direction clockwise, and choose the first player randomly.
+4. Only the host may start. Require a usable public board. If the host starts alone, add one computer opponent. The human starts and the computer automatically chooses a random legal move on its turns.
+5. On start, shuffle all 52 unique cards, deal five per player, set the total to zero, set direction clockwise, and choose the first player randomly in multiplayer. The human goes first in solo play.
 6. Announce the current player on the public board. Players retrieve their hands through **My hand**; do not send unsolicited DMs.
 
 Use standard runtime randomness for production shuffling and random starting-player selection. Allow deterministic injected randomness or an explicit deck in tests. Do not expose the seed or future deck order to players.

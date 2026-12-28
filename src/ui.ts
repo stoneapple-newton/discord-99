@@ -1,6 +1,7 @@
 import type { Outcome } from "./flow.js";
 import {
 	type Action,
+	CPU,
 	active,
 	deck,
 	type Game,
@@ -71,8 +72,8 @@ const copy: Record<string, [string, string]> = {
 		"保持 0–99 點。出牌後補一張，無牌可出即淘汰。",
 	],
 	guide: [
-		"2–8 players · Five cards each · Start at 0 with a random player, clockwise.\nA = 1. Add A, 2, 3, 6, 7, 8 or 9.\n4 reverses then advances (even with two, the opponent plays). 5 chooses another active player once. J passes. These three keep the total.\n10 ±10 · Q ±20 · K sets 99 even at 99.\nPlay one, draw one. Stay within 0–99. With no legal play on your turn you're out. Keep the total and continue until one survivor wins. Leaving during play forfeits your seat.",
-		"2–8 人，每人五張。從 0 點開始，隨機一人先出，順時針輪流。\nA 算 1。A、2、3、6、7、8、9 加牌面點數。\n4 反轉後換下一位（兩人時仍換對手）。5 指定另一位在場玩家接著出一次，不改方向。J 過牌，換下一位。這三種牌不改點數。\n10 加減 10，Q 加減 20，K 設為 99（已達 99 也可）。\n出一張補一張，限 0–99 點。輪到時無牌可出即淘汰，點數不歸零。最後一人勝出。中途離開視為棄權。",
+		"1–8 players · Solo: you go first against the computer.\nFive cards each · Start at 0. Multiplayer starts with a random player, clockwise.\nA = 1. Add A, 2, 3, 6, 7, 8 or 9.\n4 reverses then advances (even with two, the opponent plays). 5 chooses another active player once. J passes. These three keep the total.\n10 ±10 · Q ±20 · K sets 99 even at 99.\nPlay one, draw one. Stay within 0–99. With no legal play on your turn you're out. Keep the total and continue until one survivor wins. Leaving during play forfeits your seat.",
+		"1–8 人，單人對戰電腦時由你先出。每人五張。從 0 點開始，多人局隨機一人先出，順時針輪流。\nA 算 1。A、2、3、6、7、8、9 加牌面點數。\n4 反轉後換下一位（兩人時仍換對手）。5 指定另一位在場玩家接著出一次，不改方向。J 過牌，換下一位。這三種牌不改點數。\n10 加減 10，Q 加減 20，K 設為 99（已達 99 也可）。\n出一張補一張，限 0–99 點。輪到時無牌可出即淘汰，點數不歸零。最後一人勝出。中途離開視為棄權。",
 	],
 	stale: [
 		"The game has changed. Refresh your hand.",
@@ -93,7 +94,7 @@ const copy: Record<string, [string, string]> = {
 	],
 	ended: ["Game ended.", "遊戲已結束。"],
 	missing: ["No game here. Use /99 create.", "這裡沒有遊戲，請用 /99 create。"],
-	few: ["At least two players needed.", "至少需要兩人。"],
+	solo: ["Play vs CPU", "與電腦對戰"],
 	full: ["Lobby full or closed.", "人數已滿或已開局。"],
 	repair: [
 		"Board unavailable. A participant can check View Channel, Send Messages and Read Message History, then use /99 table.",
@@ -129,7 +130,7 @@ const copy: Record<string, [string, string]> = {
 };
 const lang = (g?: Pick<Game, "zh">) => (k: string) =>
 	copy[k]?.[g?.zh ? 1 : 0] ?? k;
-const user = (id: string) => `<@${id}>`;
+const user = (id: string) => (id === CPU ? "🤖 CPU" : `<@${id}>`);
 const row = (...components: object[]) => ({ type: 1, components });
 const key = (g: Game, op: string) => [g.id, g.rev, op].join(":");
 function btn(
@@ -229,7 +230,7 @@ export function board(g: Game) {
 		btn(
 			g,
 			op,
-			t(op),
+			t(op === "start" && g.seats.length === 1 ? "solo" : op),
 			false,
 			["join", "hand", "rematch"].includes(op) ? 1 : op === "start" ? 3 : 2,
 		),

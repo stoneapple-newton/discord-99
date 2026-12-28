@@ -1,3 +1,4 @@
+export const CPU = "cpu";
 export const deck = "A 2 3 4 5 6 7 8 9 10 J Q K"
 	.split(" ")
 	.flatMap((r) => Array.from("♠♥♦♣", (s) => r + s));
@@ -157,12 +158,15 @@ export function transition(state: Game, a: Action, random = Math.random) {
 			break;
 		case "start":
 			check(waiting && g.host === u, "denied");
-			check(g.seats.length >= 2, "few");
+			if (g.seats.length === 1) g.seats.push(seat(CPU));
 			check(g.board, "repair");
 			g.phase = "ACTIVE";
 			shuffle(g.draw, random);
 			for (const s of g.seats) s.hand = g.draw.splice(0, 5);
-			g.current = g.seats[Math.floor(random() * g.seats.length)].id;
+			g.current =
+				g.seats[1].id === CPU
+					? u
+					: g.seats[Math.floor(random() * g.seats.length)].id;
 			g.turn = 1;
 			record("start");
 			break;
@@ -217,6 +221,28 @@ export function transition(state: Game, a: Action, random = Math.random) {
 		}
 		default:
 			throw new Denial("invalid");
+	}
+	// Complete the computer turn before the transaction publishes the board.
+	// With two seats every legal play returns control to the human or ends play.
+	if (g.current === CPU && g.phase === "ACTIVE") {
+		const computer = g.seats.find((s) => s.id === CPU);
+		if (!computer) throw Error("Missing computer seat");
+		const moves = computer.hand.flatMap((card) =>
+			legal(g, card).map(({ choice }) => ({ card, choice })),
+		);
+		const move = moves[Math.floor(random() * moves.length)];
+		return transition(
+			g,
+			{
+				id: a.id,
+				guild: g.guild,
+				channel: g.channel,
+				op: "play",
+				user: CPU,
+				...move,
+			},
+			random,
+		);
 	}
 	return g;
 }
