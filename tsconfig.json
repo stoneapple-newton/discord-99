@@ -1,0 +1,12 @@
+{
+	"compilerOptions": {
+		"strict": true,
+		"target": "ES2024",
+		"module": "NodeNext",
+		"outDir": "dist",
+		"rootDir": ".",
+		"skipLibCheck": true,
+		"types": ["node"]
+	},
+	"include": ["src", "api", "tests", "scripts"]
+}

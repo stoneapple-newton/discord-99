@@ -1,0 +1,59 @@
+# Release evidence · Discord 99
+
+Local candidate, 28 December 2026. No command registration, live database migration, Vercel deployment or Discord client session was performed. No application credentials or hosted database connection were available in the project environment.
+
+## Observed checks
+
+Ubuntu under WSL, Node 24.21.0, npm 11.19.0. No pre-existing application, package manifest or AGENTS.md was found. The handoff specification remains unchanged.
+
+| Command | Observed result |
+| --- | --- |
+| `npm ci` | 51 packages installed, zero reported vulnerabilities. npm warned about install scripts for esbuild and the local PostgreSQL binary. Both worked here. |
+| `npm run lint` | Biome passed on 14 files. |
+| `npm run typecheck` | TypeScript passed. |
+| `npm test` | 13 passed, zero skipped or failed. Includes 35 seeded matches and two signed HTTP button journeys with simulated users. The final local deferred response took 2.73 ms with continuation completion held pending. This single sample excludes network and cold starts. |
+| `npm run test:local` | Invoked `npm run test:integration` against a temporary PostgreSQL 17.12 server. One integration suite passed, including separate pools and a fresh Node process. Uses migration 001 and game version 1. Discord transport simulated. |
+| `npm run build` | TypeScript emitted the project successfully. Local import of dist/api/interactions.js exposed a fetch function. No hosted build observed. |
+| `npm run register -- --dry-run` | Generated one guild command with ten subcommands. No API call. |
+
+## Coverage by scenario
+
+The game and payload checks are in tests/game.test.ts and tests/journey.test.ts. REST failure tests are in tests/delivery.test.ts. Database tests are in tests/database.integration.ts. All client interactions below are synthetic unless explicitly recorded in the live checklist.
+
+| AT | Evidence and scope |
+| --- | --- |
+| 01 | Seeded games span 2–8 players, five cards, legal initial turn and full deck. |
+| 02–04 | Ace to 99, illegal 2 at 98 and all ordinary ranks over 0–99. Rejections preserve the input. |
+| 05–07 | Both signs at every total for 10 and Q. Signed effect examples and disabled Q addition at 90. |
+| 08–09 | K from zero and 99, J replacement and advance. |
+| 10–12 | Two- and four-seat reverse, targeted C followed by D. |
+| 13–15 | Self, spectator, departed and mismatched game denied. Back, stale sign and target refresh checked. |
+| 16–18 | Consecutive ordinary-only hands at 99, private returns, last survivor wins before legality check. |
+| 19–20 | Exhaustion with discard and returns, retained top card, empty-source rejection, seeded plays across every rank. |
+| 21–22 | Current and non-current forfeits, host transfer, rejected start, cancel, hand and play. |
+| 23–25 | PostgreSQL overlapping creates, eight competing joins into one occupied lobby, duplicate start and play, two same-revision moves. Failed receipt insert rolls back deal. |
+| 26 | Fresh Node process compared the complete restored match after a committed play. Hosted restart pending. |
+| 27 | Hidden identities excluded from public board, spectator payloads and eliminated actor response. Account-level visibility pending. |
+| 28–29 | Raw-body tamper rejection, signed PONG, ephemeral defer and private-message update, pending continuation measurement. Vercel delivery pending. |
+| 30–31 | Injected post-commit failures, edit during advancement, expired lease and late completion. Refresh restored the current rendered revision without replaying the move. |
+| 32 | Mock request checked bot authorization and channel path independent of interaction token. Live elapsed-time check pending. |
+| 33 | Simulated deletion, spectator denial, competing participant repairs, persisted replacement ID and rejection of obsolete controls. Live deletion pending. |
+| 34 | Terminal plays rejected. Fresh rematch seats only its requester. |
+| 35 | Signed English and Traditional Chinese matches use rendered custom IDs, limits and choice controls. Desktop and mobile layout unverified. |
+| 36 | Seeded sequences check card identity, hand sizes, turn validity, range and unique winner after transitions. |
+| 37–38 | Owner refresh, no former hand, duplicate join, lobby departure and cancellation, rematch conflict. |
+| 39 | A selects D at 99. D and then A leave after the ordinary replacement. B becomes current, no surrendered cards in A's response. |
+| 40 | Moderator confirmation, loss of permission before confirmation and ordinary spectator denial. |
+
+## Live checklist
+
+All rows remain **unobserved**. Record deployment ID, client versions, date and results here when authorized. Keep hands and tokens out of screenshots and reports. Follow the [installation guide](../../../README.md) first.
+
+- [ ] Apply migration 001 to the target managed database. Verify TLS, pooler, role access, region and restoration after a new deployment.
+- [ ] Deploy on Vercel, save the interaction URL, verify signed PING, register /99 in a private guild, observe acknowledgement within three seconds and successful work after response.
+- [ ] Complete a match with three or more humans. Check two owners and a spectator for private hand isolation and verify moderator cancellation and rematch.
+- [ ] Check both languages on desktop and mobile, including all specials, sign and target, Back, stale hand, disabled choices, rules, history, forfeit and winner screens.
+- [ ] Separately verify two-player reverse. Keep a game open over fifteen minutes, use a new interaction and confirm the same bot-owned message updates.
+- [ ] Delete a test board, check spectator denial and participant repair, verify old controls and restore any test permission overrides.
+
+Live dependencies block final sign-off on AC-02-04 and AC-02-06 and the client, installation and human checks of AC-03-01 through AC-03-04. AC-03-02 has local behavior evidence. AC-03-05 is covered by this record.
