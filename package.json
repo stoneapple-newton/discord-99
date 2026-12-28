@@ -8,7 +8,7 @@
 	"scripts": {
 		"lint": "biome lint src api scripts tests",
 		"typecheck": "tsc --noEmit",
-		"build": "tsc && esbuild src/client.ts --bundle --minify --outfile=public/table.js",
+		"build": "tsc && node dist/scripts/build.js",
 		"preview": "tsx scripts/preview.ts",
 		"test": "tsx --test tests/*.test.ts",
 		"test:integration": "tsx --test tests/database.integration.ts",

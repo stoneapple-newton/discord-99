@@ -22,7 +22,7 @@ const files = new Map([
 ]);
 createServer(async (req, res) => {
 	try {
-		const path = req.url ?? "";
+		const path = req.url?.split("?")[0] ?? "";
 		if (files.has(path)) {
 			const bytes = await readFile(
 				`public${path === "/" ? "/index.html" : path}`,
