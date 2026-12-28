@@ -215,6 +215,10 @@ async function sync(move?: Move) {
 		signal: AbortSignal.timeout(35000),
 	});
 	if (started !== generation) return;
+	if (res.status === 401) {
+		const reason = (await res.json().catch(() => null))?.reason;
+		throw new Error("401", { cause: reason });
+	}
 	if (!res.ok) throw Error(String(res.status));
 	const data = await res.json();
 	if (started !== generation) return;
@@ -248,7 +252,11 @@ function failed(error: unknown) {
 				"Connection interrupted. Checking the table…",
 				"連線中斷，正在更新牌桌…",
 			);
-	if (expired) clearTable();
+	if (expired) {
+		clearTable();
+		if (error instanceof Error && typeof error.cause === "string")
+			notice.textContent += ` (${error.cause})`;
+	}
 }
 async function send(move: Move) {
 	if (busy || offline) return;

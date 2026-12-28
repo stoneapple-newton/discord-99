@@ -13,6 +13,7 @@ const identity = z.object({
 	created_at: z.int(),
 	expires_at: z.int(),
 });
+class ProxyFailure extends Error {}
 function authenticate(req: Request, app: string, key: string) {
 	const bytes = Buffer.from(
 		req.headers.get("x-discord-proxy-payload") ?? "",
@@ -22,6 +23,8 @@ function authenticate(req: Request, app: string, key: string) {
 		req.headers.get("x-signature-ed25519") ?? "",
 		"base64",
 	);
+	if (!bytes.length) throw new ProxyFailure("missing-payload");
+	if (!sig.length) throw new ProxyFailure("missing-signature");
 	if (
 		!verify(
 			null,
@@ -34,16 +37,17 @@ function authenticate(req: Request, app: string, key: string) {
 			sig,
 		)
 	)
-		throw Error();
-	const p = identity.parse(JSON.parse(bytes.toString()));
+		throw new ProxyFailure("signature");
+	const parsed = identity.safeParse(JSON.parse(bytes.toString()));
+	if (!parsed.success)
+		throw new ProxyFailure(`claim-${String(parsed.error.issues[0].path[0])}`);
+	const p = parsed.data;
 	const now = Math.floor(Date.now() / 1000);
-	if (
-		p.application_id !== app ||
-		String(p.created_at) !== req.headers.get("x-signature-timestamp") ||
-		p.created_at > now + 30 ||
-		p.expires_at <= now
-	)
-		throw Error();
+	if (p.application_id !== app) throw new ProxyFailure("application");
+	if (String(p.created_at) !== req.headers.get("x-signature-timestamp"))
+		throw new ProxyFailure("timestamp");
+	if (p.created_at > now + 30) throw new ProxyFailure("clock");
+	if (p.expires_at <= now) throw new ProxyFailure("expired");
 	return { user: p.user_id, guild: p.guild_id, channel: p.channel_id };
 }
 
@@ -79,8 +83,11 @@ export async function activity(
 	let actor: ReturnType<typeof authenticate>;
 	try {
 		actor = authenticate(req, app, key);
-	} catch {
-		return json({}, 401);
+	} catch (error) {
+		return json(
+			{ reason: error instanceof ProxyFailure ? error.message : "invalid" },
+			401,
+		);
 	}
 	const parsed = body.safeParse(await req.json().catch(() => null));
 	if (!parsed.success) return json({}, 400);

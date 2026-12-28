@@ -118,6 +118,11 @@ test("signed channel and user determine access, private views and legal moves", 
 			transport,
 		);
 	const read = { op: "read" };
+	const unsigned = request(read);
+	unsigned.headers.delete("x-discord-proxy-payload");
+	const rejection = await run(unsigned);
+	assert.equal(rejection.status, 401);
+	assert.deepEqual(await rejection.json(), { reason: "missing-payload" });
 	for (const invalid of [
 		request(read, {}, true),
 		request(read, { expires_at: now }),
