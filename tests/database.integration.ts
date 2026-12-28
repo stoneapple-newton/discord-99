@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process";
 import { randomInt } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
-import { Discord } from "../src/delivery.js";
+import { Discord, processAction } from "../src/delivery.js";
 import type { Transport } from "../src/flow.js";
 import { type Action, type Game, legal } from "../src/game.js";
 import { DeliveryError, database, Postgres } from "../src/storage.js";
@@ -45,7 +45,8 @@ test("PostgreSQL transactions, competing publishers and recovery", async (t) => 
 	});
 	const db = new Postgres(pool, () => 0),
 		second = new Postgres(other, () => 0);
-	await pool.query(await readFile("migrations/001.sql", "utf8"));
+	for (const file of ["001", "002"])
+		await pool.query(await readFile(`migrations/${file}.sql`, "utf8"));
 	console.log(
 		"PostgreSQL",
 		(await pool.query("SHOW server_version")).rows[0].server_version,
@@ -53,6 +54,30 @@ test("PostgreSQL transactions, competing publishers and recovery", async (t) => 
 	const load = async () =>
 		(await pool.query("SELECT * FROM games WHERE channel=$1", [channel]))
 			.rows[0];
+	// A lost POST response can return the earlier message when its nonce is retried.
+	const extra = id();
+	const open = action("create", "1", { channel: extra });
+	const first = (await db.apply(open)).game as Game;
+	let newer = first;
+	let patched = 0;
+	await db.publish(first, open, {
+		async exists() {
+			return true;
+		},
+		async board(snapshot) {
+			if (snapshot.board) patched = snapshot.rev;
+			else
+				newer = (await second.apply(action("join", "2", { channel: extra })))
+					.game as Game;
+			return "456";
+		},
+		async reply() {},
+	});
+	assert.equal(patched, newer.rev);
+	assert.equal((await db.current(first)).board, "456");
+	const rules = action("rules");
+	assert.equal((await db.apply(rules)).view, "rules");
+	assert.equal((await second.apply(rules)).view, "rules");
 	const create = action("create");
 	const creates = await Promise.all([
 		db.apply(create),
@@ -71,7 +96,18 @@ test("PostgreSQL transactions, competing publishers and recovery", async (t) => 
 		},
 		async reply() {},
 	};
-	await db.publish(g, action("table"), rest);
+	// A spectator cannot acquire the publishing lease on a boardless game.
+	assert.equal(await db.publish(g, action("rules", "99"), rest), "pending");
+	assert.equal((await load()).last_error, null);
+	const edits: number[] = [];
+	await db.publish(g, action("table"), {
+		...rest,
+		async board(game) {
+			if (game.board) edits.push(game.rev);
+			return rest.board(game);
+		},
+	});
+	assert.deepEqual(edits, [g.rev]);
 	assert.equal(posted, 1);
 	const joins = await Promise.all(
 		Array.from({ length: 8 }, (_, i) =>
@@ -96,6 +132,18 @@ test("PostgreSQL transactions, competing publishers and recovery", async (t) => 
 		).view,
 		"repair",
 	);
+	let probes = 0;
+	const rate = {
+		...rest,
+		async exists() {
+			probes++;
+			throw new DeliveryError("rate", 30);
+		},
+	};
+	for (const store of [db, second])
+		assert.equal((await store.apply(action("start"), rate)).view, "retryStart");
+	assert.equal(probes, 1);
+	await pool.query("UPDATE games SET probe_after=NULL WHERE id=$1", [g.id]);
 	const start = action("start");
 	const started = await Promise.all([
 		db.apply(start, rest),
@@ -166,8 +214,13 @@ test("PostgreSQL transactions, competing publishers and recovery", async (t) => 
 	assert.equal((await load()).dirty, false);
 	const ready = Promise.withResolvers<void>(),
 		release = Promise.withResolvers<void>();
-	const delayed = db.publish(after, table, {
+	let privatePanel = "";
+	await pool.query("UPDATE games SET dirty=true WHERE id=$1", [g.id]);
+	const delayed = processAction(action("hand", after.current), db, {
 		...rest,
+		async reply(panel) {
+			privatePanel = JSON.stringify(panel);
+		},
 		async board() {
 			ready.resolve();
 			await release.promise;
@@ -181,13 +234,16 @@ test("PostgreSQL transactions, competing publishers and recovery", async (t) => 
 	assert.equal(await second.publish(next, table, rest), "pending");
 	release.resolve();
 	await delayed;
+	assert.match(privatePanel, /Forfeited/);
+	assert.ok(!privatePanel.includes(":pick:"));
+	for (const card of next.muck) assert.ok(!privatePanel.includes(card));
 	assert.equal((await load()).dirty, true);
 	await db.publish(next, table, rest);
 	assert.equal((await load()).rendered, next.rev);
 	const deleted = {
 		...rest,
 		async board(x: Game) {
-			if (x.board) throw new DeliveryError("missing");
+			if (x.board === "1") throw new DeliveryError("missing");
 			return rest.board(x);
 		},
 	};
@@ -239,4 +295,24 @@ test("PostgreSQL transactions, competing publishers and recovery", async (t) => 
 		async () => new Response(null, { status: 403 }),
 	);
 	assert.equal(await db.publish(newest, table, fail), "repair");
+	const cancel = action("cancelled", newest.host, { rev: newest.rev });
+	const terminal = (await db.apply(cancel)).game as Game;
+	assert.equal(terminal.phase, "CANCELLED");
+	const rematch = await db.apply(action("rematch", newest.host));
+	assert.equal(rematch.game?.phase, "LOBBY");
+	const archived = await db.apply(
+		action("history", "99", { game: g.id, message: "2", rev: terminal.rev }),
+	);
+	assert.equal(archived.game?.id, g.id);
+	assert.equal(archived.view, "history");
+	assert.equal(
+		(await db.apply(action("history", "99", { game: g.id, choice: "1" }))).game
+			?.id,
+		g.id,
+	);
+	const replay = await db.apply(moves[winner]);
+	assert.equal(replay.view, "played");
+	assert.equal(replay.receipt?.revision, after.rev);
+	assert.equal(replay.game, undefined);
+	assert.equal((await db.apply(action("table"))).game?.id, rematch.game?.id);
 });

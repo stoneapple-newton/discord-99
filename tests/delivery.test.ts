@@ -61,6 +61,9 @@ test("uncertain commit never retried automatically", async () => {
 	await processAction(
 		a,
 		{
+			async current() {
+				throw Error();
+			},
 			async apply() {
 				calls++;
 				throw Error("hidden");
@@ -98,4 +101,17 @@ test("absent durable configuration fails closed", async () => {
 	} finally {
 		if (old) process.env.DATABASE_URL = old;
 	}
+});
+
+test("board probe distinguishes rate limits from deleted boards", async () => {
+	const client = new Discord("1", "private", "example", async (_, init) => {
+		assert.equal(init?.method, "GET");
+		assert.equal(init.body, undefined);
+		return new Response(null, { status: 429, headers: { "Retry-After": "8" } });
+	});
+	await assert.rejects(
+		client.exists(game),
+		(e: unknown) =>
+			e instanceof DeliveryError && e.category === "rate" && e.delay === 8,
+	);
 });

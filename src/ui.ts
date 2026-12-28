@@ -72,6 +72,12 @@ const copy: Record<string, [string, string]> = {
 		"Board unavailable. A participant can check View Channel, Send Messages and Read Message History, then use /99 table.",
 		"牌桌無法更新。請檢查查看頻道、傳送訊息及讀取歷史訊息權限，再由玩家使用 /99 table。",
 	],
+	retryStart: [
+		"Could not verify the table. Try Start again later.",
+		"暫時無法確認牌桌，請稍後再按開始。",
+	],
+	pick: ["Card selected", "已選牌"],
+	repick: ["Select again", "請重新選牌"],
 	pending: [
 		"Board update pending. Retry /99 table later.",
 		"牌桌更新中，稍後請用 /99 table。",
@@ -94,7 +100,8 @@ const copy: Record<string, [string, string]> = {
 		"結果未確認，請先用 /99 table 及 /99 hand 查詢。",
 	],
 };
-const lang = (g?: Game) => (k: string) => copy[k]?.[g?.zh ? 1 : 0] ?? k;
+const lang = (g?: Pick<Game, "zh">) => (k: string) =>
+	copy[k]?.[g?.zh ? 1 : 0] ?? k;
 const user = (id: string) => `<@${id}>`;
 const row = (...components: object[]) => ({ type: 1, components });
 const key = (g: Game, op: string) => [g.id, g.rev, op].join(":");
@@ -213,11 +220,20 @@ export function board(g: Game) {
 	);
 }
 export function reply(
-	{ game: g, view: v, duplicate }: Outcome,
+	{ game: g, view: v, duplicate, receipt }: Outcome,
 	a: Action,
 	error?: string,
 ) {
-	const t = lang(g);
+	const t = lang(g ?? receipt);
+	if (receipt)
+		return panel(
+			[
+				t("duplicate"),
+
+				t(v),
+				receipt.revision === null ? "" : `#${receipt.revision}`,
+			].join(" · "),
+		);
 	if (!g) return panel(t(v === "rules" ? "guide" : v));
 	const lines = [title(g)],
 		rows: object[] = [];
@@ -325,7 +341,8 @@ export function reply(
 		);
 	} else {
 		lines.push(t(v === "back" ? "ok" : v));
-		if (v === "played" && !p) lines.push(t("out"));
+		if ((v === "hand" || v === "played") && !p)
+			lines.push(t(g.seats.find((s) => s.id === a.user)?.status ?? "denied"));
 		if (g.winner) lines.push(`${t("winner")} ${user(g.winner)}`);
 		if (p && g.phase === "ACTIVE") rows.push(row(btn(g, "hand")));
 	}

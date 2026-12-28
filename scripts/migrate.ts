@@ -4,8 +4,9 @@ import { database } from "../src/storage.js";
 try {
 	const pool = database(process.env.DATABASE_URL);
 	try {
-		await pool.query(await readFile("migrations/001.sql", "utf8"));
-		console.log("Migration 001 applied");
+		for (const file of ["001", "002"])
+			await pool.query(await readFile(`migrations/${file}.sql`, "utf8"));
+		console.log("Migrations 001 and 002 applied");
 	} finally {
 		await pool.end();
 	}

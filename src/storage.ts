@@ -31,25 +31,44 @@ export class Postgres implements Store {
 		public pool: Pool,
 		private random = Math.random,
 	) {}
-	async apply(a: Action, transport?: Transport): Promise<Outcome> {
-		// Probe the host's canonical lobby outside locks. Recheck identity after locking.
-		let verified: string | undefined;
-		if (a.op === "start" && transport) {
-			const candidate = read(
-				(
+	async current(game: Game) {
+		const result = await this.pool.query(
+			"SELECT state,board FROM games WHERE id=$1 AND guild=$2 AND channel=$3",
+			[game.id, game.guild, game.channel],
+		);
+		const latest = read(result.rows[0]);
+		if (!latest) throw Error("game unavailable");
+		return latest;
+	}
+	private async probe(a: Action, transport: Transport) {
+		const { rows } = await this.pool.query(
+			"SELECT state,board,probe_after>now() AS limited FROM games WHERE guild=$1 AND channel=$2 AND phase='LOBBY'",
+			[a.guild, a.channel],
+		);
+		const candidate = read(rows[0]);
+		if (!candidate?.board || candidate.host !== a.user) return "repair";
+		if (rows[0].limited) return "pending";
+		try {
+			return (await transport.exists(candidate)) ? candidate.board : "repair";
+		} catch (e) {
+			if (e instanceof DeliveryError) {
+				if (e.category === "rate")
 					await this.pool.query(
-						"SELECT state,board FROM games WHERE guild=$1 AND channel=$2 AND phase='LOBBY'",
-						[a.guild, a.channel],
-					)
-				).rows[0],
-			);
-			if (
-				candidate?.board &&
-				candidate.host === a.user &&
-				(await transport.exists(candidate).catch(() => false))
-			)
-				verified = candidate.board;
+						"UPDATE games SET probe_after=greatest(probe_after,now()+$2*interval '1 second') WHERE id=$1",
+						[candidate.id, e.delay],
+					);
+				if (e.category === "missing" || e.category === "permissions")
+					return "repair";
+			}
+			return "pending";
 		}
+	}
+	async apply(a: Action, transport?: Transport): Promise<Outcome> {
+		// Discord I/O stays outside locks. Verify the same board is still canonical below.
+		const verified =
+			a.op === "start" && transport
+				? await this.probe(a, transport)
+				: undefined;
 		const c = await this.pool.connect();
 		try {
 			await c.query("BEGIN");
@@ -58,21 +77,31 @@ export class Postgres implements Store {
 				`${a.guild}:${a.channel}`,
 			]);
 			const { rows } = await c.query(
-				"SELECT state,board FROM games WHERE guild=$1 AND channel=$2 ORDER BY sequence DESC LIMIT 1 FOR UPDATE",
-				[a.guild, a.channel],
+				"SELECT state,board FROM games WHERE guild=$1 AND channel=$2 AND ($3::text IS NULL OR id=$3) ORDER BY sequence DESC LIMIT 1 FOR UPDATE",
+				[a.guild, a.channel, a.op === "history" ? a.game : null],
 			);
 			const previous = read(rows[0]);
 			const dup = (
-				await c.query("SELECT * FROM interactions WHERE id=$1", [a.id])
+				await c.query(
+					"SELECT i.*,g.state->>'zh'='true' AS zh FROM interactions i LEFT JOIN games g ON i.game=g.id WHERE i.id=$1 AND (i.game IS NULL OR (g.guild=$2 AND g.channel=$3))",
+					[a.id, a.guild, a.channel],
+				)
 			).rows[0];
 			if (dup) {
 				await c.query("COMMIT");
+				if (dup.actor !== a.user || dup.kind !== a.op)
+					return { view: "conflict", duplicate: true };
+				// A delayed retry must not mint new controls for an older confirmation.
 				if (
-					dup.actor !== a.user ||
-					dup.game !== previous?.id ||
-					dup.kind !== a.op
-				)
-					return { game: previous, view: "conflict", duplicate: true };
+					(dup.game ?? undefined) !== previous?.id ||
+					dup.revision !== (previous?.rev ?? null)
+				) {
+					return {
+						view: dup.outcome,
+						duplicate: true,
+						receipt: { revision: dup.revision, zh: dup.zh },
+					};
+				}
 				return { game: previous, view: dup.outcome, duplicate: true };
 			}
 			const outcome = decide(previous, a, this.random);
@@ -82,7 +111,7 @@ export class Postgres implements Store {
 				(!verified || verified !== previous?.board)
 			) {
 				outcome.game = previous;
-				outcome.view = "repair";
+				outcome.view = verified === "pending" ? "retryStart" : "repair";
 			}
 			const g = outcome.game;
 			if (g && g !== previous) {
@@ -113,10 +142,13 @@ export class Postgres implements Store {
 	}
 	async publish(game: Game, a: Action, transport: Transport) {
 		const lease = randomUUID();
+		const canCreate =
+			a.op === "table" || a.op === "create" || a.op === "rematch";
 		const { rows } = await this.pool.query(
 			`UPDATE games SET lease=$2,until_at=now()+interval '30 seconds',dirty=true
- WHERE id=$1 AND (dirty OR $3) AND (until_at IS NULL OR until_at<now()) RETURNING state,board`,
-			[game.id, lease, a.op === "table"],
+ WHERE id=$1 AND (board IS NOT NULL OR ($4 AND (state->>'host'=$5 OR state->'seats' @> jsonb_build_array(jsonb_build_object('id',$5::text)))))
+ AND (dirty OR $3) AND (until_at IS NULL OR until_at<now()) RETURNING state,board`,
+			[game.id, lease, a.op === "table", canCreate, a.user],
 		);
 		const g = read(rows[0]);
 		if (!g) {
@@ -128,9 +160,8 @@ export class Postgres implements Store {
 			game.board = current.board ?? undefined;
 			return current.dirty ? "pending" : undefined;
 		}
-		const canCreate =
-			(a.op === "table" || a.op === "create" || a.op === "rematch") &&
-			(g.host === a.user || g.seats.some((p) => p.id === a.user));
+		const participant =
+			g.host === a.user || g.seats.some((p) => p.id === a.user);
 		try {
 			if (g.board) {
 				try {
@@ -142,8 +173,18 @@ export class Postgres implements Store {
 				}
 			}
 			if (!g.board) {
-				if (!canCreate) throw new DeliveryError("missing");
+				if (!canCreate || !participant) throw new DeliveryError("missing");
 				g.board = await transport.board(g);
+				// Discord may return an older message for a retried nonce. Save its ID even
+				// if the corrective edit fails, and only mark a confirmed revision clean.
+				const saved = await this.pool.query(
+					"UPDATE games SET board=$3 WHERE id=$1 AND lease=$2 RETURNING state,board",
+					[g.id, lease, g.board],
+				);
+				const latest = read(saved.rows[0]);
+				if (!latest) return "pending";
+				await transport.board(latest);
+				g.rev = latest.rev;
 			}
 			game.board = g.board;
 			const result = await this.pool.query(

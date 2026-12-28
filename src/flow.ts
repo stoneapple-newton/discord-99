@@ -9,7 +9,12 @@ import {
 	rank,
 	transition,
 } from "./game.js";
-export type Outcome = { game?: Game; view: string; duplicate?: boolean };
+export type Outcome = {
+	game?: Game;
+	view: string;
+	duplicate?: boolean;
+	receipt?: { revision: number | null; zh: boolean };
+};
 export function decide(
 	g: Game | undefined,
 	a: Action,
@@ -26,6 +31,8 @@ export function decide(
 		check(g, "missing");
 		check(!a.game || a.game === g.id, "conflict");
 		if (a.message) check(g.board === a.message, "conflict");
+		if (a.message || ["pick", "play", "forfeit", "cancelled"].includes(a.op))
+			check(Number.isSafeInteger(a.rev), "stale");
 		const player = active(g).find((p) => p.id === a.user);
 		const open = g.phase === "ACTIVE" || g.phase === "LOBBY";
 		switch (a.op) {
@@ -81,6 +88,7 @@ export function decide(
 	}
 }
 export interface Store {
+	current(game: Game): Promise<Game>;
 	apply(a: Action, transport?: Transport): Promise<Outcome>;
 	publish(
 		game: Game,

@@ -13,7 +13,7 @@ export class Discord implements Transport {
 	private async request(
 		path: string,
 		method: string,
-		data: object,
+		data: object | undefined,
 		bot: boolean,
 	) {
 		for (let i = 0; i < 2; i++) {
@@ -50,12 +50,11 @@ export class Discord implements Transport {
 		throw new DeliveryError("network");
 	}
 	async exists(g: Game) {
-		const res = await this.send(
-			`https://discord.com/api/v10/channels/${g.channel}/messages/${g.board}`,
-			{
-				headers: { Authorization: `Bot ${this.bot}` },
-				signal: AbortSignal.timeout(3500),
-			},
+		const res = await this.request(
+			`channels/${g.channel}/messages/${g.board}`,
+			"GET",
+			undefined,
+			true,
 		);
 		return res.ok;
 	}
@@ -105,6 +104,16 @@ export async function processAction(
 		const error = o.game
 			? await store.publish(o.game, a, transport).catch(() => "pending")
 			: undefined;
+		// A board edit can outlast a turn or a forfeit. Never send the earlier hand.
+		if (
+			o.game &&
+			["hand", "pick", "repick", "played", "cancel", "leave"].includes(o.view)
+		) {
+			const latest = await store.current(o.game);
+			if (latest.rev !== o.game.rev && !["hand", "played"].includes(o.view))
+				o.view = "stale";
+			o.game = latest;
+		}
 		log.category = error ?? o.view;
 		await transport.reply(reply(o, a, error));
 	} catch (e) {

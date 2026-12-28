@@ -378,3 +378,12 @@ test("cross-channel requests, forged choices and stale permissions", () => {
 	assert.throws(() => transition(corrupt, play("J♣")), /empty deck/);
 	assert.equal(corrupt.discard.length, 0);
 });
+
+test("completed component actions require a revision", () => {
+	const g = fixture(["J♥", "J♠"]);
+	for (const op of ["play", "pick", "cancelled", "forfeit"]) {
+		const result = decide(g, a(op, "1", { card: "J♥" }));
+		assert.equal(result.view, "stale");
+		assert.equal(result.game, g);
+	}
+});

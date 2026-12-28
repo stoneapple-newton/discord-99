@@ -2,7 +2,17 @@
 
 Local candidate, 28 December 2026. No command registration, live database migration, Vercel deployment or Discord client session was performed. No application credentials or hosted database connection were available in the project environment.
 
-## Observed checks
+## Independent review follow-up
+
+Reviewed root commit c335fe4 against the specification, maintainability guidelines and PostgreSQL recovery requirements. The fixes require migration 002 before deployment. No live service access was used.
+
+- The delivery path rereads the game before returning hands and previews. The integration test pauses a board edit, commits a forfeit from another connection and checks the delayed reply for returned cards and play controls.
+- History and pagination retain their game ID across rematches. Redelivery acknowledges the recorded outcome and revision without reviving obsolete controls. No-game rules receipts also replay correctly.
+- The start probe uses bounded Discord retries and a shared PostgreSQL cooldown. Boardless lobbies reject unrelated publishers. A recovered message ID is saved and edited with fresh state before the rendered revision advances.
+- Command registration and parsing share one command list. The application rejects completed component actions without a revision.
+- Verification after fixes on the same local environment passed `npm run lint`, `npm run typecheck`, `npm test` (15 tests), `npm run test:local` (PostgreSQL 17.12), `npm run build` and `npm run register -- --dry-run` (10 subcommands). The live checklist remains outstanding.
+
+## Original candidate checks
 
 Ubuntu under WSL, Node 24.21.0, npm 11.19.0. No pre-existing application, package manifest or AGENTS.md was found. The handoff specification remains unchanged.
 
@@ -49,7 +59,7 @@ The game and payload checks are in tests/game.test.ts and tests/journey.test.ts.
 
 All rows remain **unobserved**. Record deployment ID, client versions, date and results here when authorized. Keep hands and tokens out of screenshots and reports. Follow the [installation guide](../../../README.md) first.
 
-- [ ] Apply migration 001 to the target managed database. Verify TLS, pooler, role access, region and restoration after a new deployment.
+- [ ] Apply migrations 001 and 002 to the target managed database. Verify TLS, pooler, role access, region and restoration after a new deployment.
 - [ ] Deploy on Vercel, save the interaction URL, verify signed PING, register /99 in a private guild, observe acknowledgement within three seconds and successful work after response.
 - [ ] Complete a match with three or more humans. Check two owners and a spectator for private hand isolation and verify moderator cancellation and rematch.
 - [ ] Check both languages on desktop and mobile, including all specials, sign and target, Back, stale hand, disabled choices, rules, history, forfeit and winner screens.

@@ -1,5 +1,6 @@
 import { createPublicKey, verify } from "node:crypto";
 import { z } from "zod";
+import { descriptions } from "./commands.js";
 import type { Action } from "./game.js";
 
 const id = z.string().regex(/^\d{1,20}$/);
@@ -22,18 +23,7 @@ const command = z.object({
 	type: z.literal(1),
 	options: z.tuple([
 		z.object({
-			name: z.enum([
-				"create",
-				"join",
-				"start",
-				"leave",
-				"hand",
-				"table",
-				"rules",
-				"history",
-				"cancel",
-				"rematch",
-			]),
+			name: z.string().refine((name) => Object.hasOwn(descriptions, name)),
 			type: z.literal(1),
 			options: z
 				.array(
