@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { Pool } from "pg";
 import { decide, type Outcome, type Store, type Transport } from "./flow.js";
 import type { Action, Game } from "./game.js";
@@ -26,11 +26,42 @@ export function database(url: string | undefined) {
 function read(row?: { state: Game; board: string | null }): Game | undefined {
 	if (row) return { ...row.state, board: row.board ?? undefined };
 }
+const digest = (value: string) =>
+	createHash("sha256").update(value).digest("hex");
 export class Postgres implements Store {
 	constructor(
 		public pool: Pool,
 		private random = Math.random,
 	) {}
+	async gameCode(a: Action) {
+		const code = randomBytes(8).toString("hex");
+		await this.pool.query(
+			`INSERT INTO activity_access(guild,channel,actor,code_hash,code_until)
+			VALUES ($1,$2,$3,$4,now()+interval '3 minutes')
+			ON CONFLICT (guild,channel,actor) DO UPDATE SET
+			code_hash=excluded.code_hash,code_until=excluded.code_until`,
+			[a.guild, a.channel, a.user, digest(code)],
+		);
+		return code;
+	}
+	async redeem(code: string, channel: string) {
+		const session = randomBytes(32).toString("hex");
+		const result = await this.pool.query(
+			`UPDATE activity_access
+			SET code_hash=NULL,code_until=NULL,session_hash=$3,session_until=now()+interval '2 hours'
+			WHERE code_hash=$1 AND channel=$2 AND code_until>now()`,
+			[digest(code), channel, digest(session)],
+		);
+		return result.rowCount ? session : undefined;
+	}
+	async session(token: string) {
+		return (
+			await this.pool.query<{ guild: string; channel: string; user: string }>(
+				'SELECT guild,channel,actor AS "user" FROM activity_access WHERE session_hash=$1 AND session_until>now()',
+				[digest(token)],
+			)
+		).rows[0];
+	}
 	async latest(guild: string, channel: string) {
 		const result = await this.pool.query(
 			"SELECT state,board FROM games WHERE guild=$1 AND channel=$2 ORDER BY sequence DESC LIMIT 1",

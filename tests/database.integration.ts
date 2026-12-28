@@ -75,6 +75,45 @@ test("PostgreSQL transactions, competing publishers and recovery", async (t) => 
 	});
 	assert.equal(patched, newer.rev);
 	assert.equal((await db.current(first)).board, "456");
+	await t.test(
+		"private Activity codes are channel-bound, single-use and expire",
+		async () => {
+			const code = await db.gameCode(open);
+			const api = (body: object, token = "") =>
+				activity(
+					new Request("https://example.org/api/activity", {
+						method: "POST",
+						headers: {
+							"Content-Type": "application/json",
+							"X-Game-Session": token,
+						},
+						body: JSON.stringify(body),
+					}),
+					"99",
+					"",
+					db,
+					new Discord("99", "", ""),
+				);
+			const pair = { op: "pair", code, channel: extra };
+			assert.equal((await api({ ...pair, channel })).status, 401);
+			const attempts = await Promise.all([api(pair), api(pair)]);
+			assert.deepEqual(attempts.map((r) => r.status).sort(), [200, 401]);
+			const success = attempts.find((r) => r.ok);
+			assert.ok(success);
+			const { session } = await success.json();
+			const read = { op: "read" };
+			const view = (await (await api(read, session)).json()).table;
+			assert.equal(view.user, open.user);
+			assert.equal(view.id, first.id);
+			const nextCode = await db.gameCode(open);
+			await pool.query(
+				"UPDATE activity_access SET code_until=now(),session_until=now() WHERE channel=$1",
+				[extra],
+			);
+			assert.equal((await api(read, session)).status, 401);
+			assert.equal((await api({ ...pair, code: nextCode })).status, 401);
+		},
+	);
 	const rules = action("rules");
 	assert.equal((await db.apply(rules)).view, "rules");
 	assert.equal((await second.apply(rules)).view, "rules");

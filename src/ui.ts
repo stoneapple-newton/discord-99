@@ -238,7 +238,10 @@ export function board(g: Game) {
 	const rows = [row(...buttons.slice(0, 3))];
 	if (process.env.DISCORD_ACTIVITY === "true")
 		rows.unshift(
-			row(btn(g, "activity", g.zh ? "開啟遊戲" : "Open Game", false, 1)),
+			row(
+				btn(g, "activity", g.zh ? "開啟遊戲" : "Open Game", false, 1),
+				btn(g, "code", g.zh ? "遊戲驗證碼" : "Game code"),
+			),
 		);
 	if (buttons.length > 3) rows.push(row(...buttons.slice(3)));
 	return panel(
@@ -267,8 +270,11 @@ export function reply(
 		rows: object[] = [];
 	const p = active(g).find((s) => s.id === a.user);
 	if (duplicate) lines.push(t("duplicate"));
-	if (v === "rules") lines.push(t("guide"));
-	else if (v === "history") {
+	if (v === "rules") {
+		lines.push(t("guide"));
+		if (process.env.DISCORD_ACTIVITY === "true")
+			rows.push(row(btn(g, "code", g.zh ? "遊戲驗證碼" : "Game code")));
+	} else if (v === "history") {
 		const pages = Math.max(1, Math.ceil(g.events.length / 8)),
 			page = Math.min(pages - 1, Number(a.choice) >>> 0);
 		lines.push(

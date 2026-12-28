@@ -183,6 +183,59 @@ function render(g: Table) {
 let polling = false;
 let expired = false;
 let generation = 0;
+let channel: string | null = null;
+let session = "";
+function promptForCode() {
+	notice.textContent =
+		"In channel chat, select Game code on the 99 board (or Rules → Game code). Paste the private code below. 請在頻道點選「遊戲驗證碼」或「規則 → 遊戲驗證碼」，再貼到下方。";
+	const input = document.createElement("input");
+	input.type = "password";
+	input.autocomplete = "off";
+	input.placeholder = "Game code · 遊戲驗證碼";
+	input.setAttribute("aria-label", input.placeholder);
+	controls.append(input);
+	const submit = button(
+		controls,
+		"Connect · 連線",
+		async () => {
+			if (submit.disabled) return;
+			const code = input.value.trim().toLowerCase();
+			if (!/^[a-f0-9]{16}$/.test(code)) {
+				notice.textContent =
+					"Paste all 16 characters. 請貼上完整的 16 位驗證碼。";
+				return;
+			}
+			submit.disabled = true;
+			try {
+				const response = await fetch("/api/activity", {
+					method: "POST",
+					headers: { "Content-Type": "application/json" },
+					body: JSON.stringify({ op: "pair", channel, code }),
+					signal: AbortSignal.timeout(15000),
+				});
+				if (!response.ok) {
+					notice.textContent =
+						"Request a new Game code in this channel. 請在此頻道重新取得驗證碼。";
+					return;
+				}
+				session = (await response.json()).session;
+				input.value = "";
+				controls.replaceChildren();
+				expired = false;
+				notice.textContent = "Connecting… 連線中…";
+				await poll();
+			} catch {
+				notice.textContent = "Unable to connect. Try again. 無法連線，請重試。";
+			} finally {
+				submit.disabled = false;
+			}
+		},
+		"primary",
+	);
+	input.onkeydown = (e) => {
+		if (e.key === "Enter") submit.click();
+	};
+}
 function clearTable() {
 	game = undefined;
 	selection = "";
@@ -211,7 +264,10 @@ async function sync(move?: Move) {
 	const res = await fetch("/api/activity", {
 		credentials: "include",
 		method: "POST",
-		headers: { "Content-Type": "application/json" },
+		headers: {
+			"Content-Type": "application/json",
+			...(session ? { "X-Game-Session": session } : {}),
+		},
 		body: JSON.stringify(body),
 		signal: AbortSignal.timeout(35000),
 	});
@@ -255,6 +311,15 @@ function failed(error: unknown) {
 			);
 	if (expired) {
 		clearTable();
+		session = "";
+		if (
+			channel &&
+			error instanceof Error &&
+			(error.cause === "missing-payload" || error.cause === "expired")
+		) {
+			promptForCode();
+			return;
+		}
 		if (error instanceof Error && typeof error.cause === "string")
 			notice.textContent += ` (${error.cause})`;
 	}
@@ -290,6 +355,7 @@ async function boot() {
 	if (location.hostname !== "127.0.0.1") {
 		const sdk = new DiscordSDK(location.hostname.split(".")[0]);
 		await sdk.ready();
+		channel = sdk.channelId;
 	}
 	await poll();
 	setInterval(poll, 2500);

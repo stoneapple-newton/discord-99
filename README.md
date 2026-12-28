@@ -72,9 +72,13 @@ The [Activity](docs/features/discord-99/activity.md) shares each channel's lates
 
 After `npm ci`, run `npm run build` and `npm run preview`. Open http://127.0.0.1:4199 and choose Play vs CPU. Stop the process and run `npm run preview -- --zh` for Traditional Chinese. The preview server uses synthetic local state and the same table renderer. It has no connection to Discord or PostgreSQL. Rebuild after editing the TypeScript client.
 
+### When Discord does not send a signed session
+
+Choose **Game code** on the bot board in the same channel. Older boards offer it under **Rules**. Copy the private 16-character code into the Activity and select **Connect**. Never send the code in chat. The code works once for three minutes. The resulting session stays in memory for up to two hours or until you close the Activity. Connecting again replaces the previous code-based session for that player and channel.
+
 ### Enable in a test guild
 
-1. Complete bot setup above. Deploy the build with `DISCORD_ACTIVITY=false` initially. The build creates `public/table.js`. No additional database migration is required.
+1. Complete bot setup above. Apply migration 003 with the migration script for private game codes. The runtime needs SELECT, INSERT and UPDATE on activity_access. Deploy the build with `DISCORD_ACTIVITY=false` initially. The build generates the HTML and versioned asset URLs.
 2. In the same Discord application's Developer Portal, enable Activities, select supported platforms and enable **Proxy Authentication** in Activity settings. Configure a [URL mapping](https://docs.discord.com/developers/activities/development-guides/networking) from `/` to the deployment hostname, including static files and API routes. Use a stable public HTTPS deployment without redirects or a deployment login gate.
 3. Set `DISCORD_ACTIVITY=true` in the test deployment and redeploy. Create a lobby with `/99 create` or refresh an existing board with `/99 table`. Use **Open Game** in the guild text channel. The button launches the embedded app directly. No command registration changes are needed.
 4. Check two accounts, including access to Activities in the channel. Verify separate hands, simultaneous clicks, a bot play reflected in both windows, reconnect, forfeit and rematch. Repeat with `/99 create language:zh-TW` on mobile. Verify that launching in a different channel never reveals the first table.

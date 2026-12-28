@@ -81,6 +81,7 @@ function parse(raw: unknown): Action | null {
 		!(
 			priv
 				? [
+						"code",
 						"hand",
 						"pick",
 						"play",
@@ -92,6 +93,7 @@ function parse(raw: unknown): Action | null {
 					]
 				: [
 						"activity",
+						"code",
 						"join",
 						"leave",
 						"start",
@@ -193,7 +195,8 @@ export async function handle(
 			});
 		}
 		schedule(a, raw.token);
-		if (a.game && !a.message) return Response.json({ type: 6 });
+		if (a.game && !a.message && a.op !== "code")
+			return Response.json({ type: 6 });
 		return Response.json({ type: 5, data: { flags: 64 } });
 	} catch {
 		return new Response(null, { status: 400 });
