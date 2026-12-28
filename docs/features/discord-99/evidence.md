@@ -92,3 +92,13 @@ All rows remain **unobserved**. Record deployment ID, client versions, date and 
 - [ ] Delete a test board, check spectator denial and participant repair, verify old controls and restore any test permission overrides.
 
 Live dependencies block final sign-off on AC-02-04 and AC-02-06 and the client, installation and human checks of AC-03-01 through AC-03-04. AC-03-02 has local behavior evidence. AC-03-05 is covered by this record.
+
+## Activity verification
+
+The optional [graphical table](activity.md) passed Node 24 lint, type checking, production build, 21 unit/journey tests and 3 local PostgreSQL checks. The integration test races two identical Activity submissions against a bot move on the same revision and verifies a single human play. Signed fixtures cover invalid authentication, expired credentials, channel isolation and private hands.
+
+Local headless Chromium checks used the CPU preview at 1024 × 740 in English and 360 × 740 in Traditional Chinese. Both completed start, keyboard selection, back, reload, rules dialog, legal plays, winner and rematch without horizontal overflow during play.
+
+After review, the PostgreSQL test also verified that an overlapping forfeit triggers a second board edit with the latest revision. In both Chromium layouts, a simulated revision change kept rules open. A subsequent 401 closed the dialog, cleared the hand and stopped polling.
+
+Live Discord launch, proxy authentication, Vercel routing and two-account testing remain unverified. Follow the [setup and live checks](../../../README.md#enable-in-a-test-guild). The SDK currently installs Zod 3.25.76 in the client dependency tree. npm audit flags [GHSA-mrhx-c7xc-m3w5](https://github.com/advisories/GHSA-mrhx-c7xc-m3w5) with no compatible SDK fix reported. The API uses the project's separate Zod 4 dependency.

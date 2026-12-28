@@ -8,7 +8,8 @@
 	"scripts": {
 		"lint": "biome lint src api scripts tests",
 		"typecheck": "tsc --noEmit",
-		"build": "tsc",
+		"build": "tsc && esbuild src/client.ts --bundle --minify --outfile=public/table.js",
+		"preview": "tsx scripts/preview.ts",
 		"test": "tsx --test tests/*.test.ts",
 		"test:integration": "tsx --test tests/database.integration.ts",
 		"register": "tsx scripts/register.ts",
@@ -16,6 +17,7 @@
 		"test:local": "tsx scripts/local-postgres.ts"
 	},
 	"dependencies": {
+		"@discord/embedded-app-sdk": "^2.5.0",
 		"@vercel/functions": "^4.0.8",
 		"pg": "^8.23.1",
 		"zod": "^4.6.7"
@@ -25,6 +27,7 @@
 		"@types/node": "^24.19.5",
 		"@types/pg": "^8.23.1",
 		"embedded-postgres": "17.12.0-beta.19",
+		"esbuild": "^0.28.2",
 		"tsx": "^4.23.16",
 		"typescript": "^7.1.2"
 	}

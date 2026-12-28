@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { randomInt } from "node:crypto";
+import { generateKeyPairSync, randomInt, randomUUID, sign } from "node:crypto";
 import { test } from "node:test";
 import { applyMigrations } from "../scripts/migrations.js";
+import { activity } from "../src/activity.js";
 import { Discord, processAction } from "../src/delivery.js";
 import type { Transport } from "../src/flow.js";
 import { type Action, type Game, legal, rank } from "../src/game.js";
@@ -95,6 +96,94 @@ test("PostgreSQL transactions, competing publishers and recovery", async (t) => 
 		},
 		async reply() {},
 	};
+	await t.test(
+		"Activity and bot share a match and serialize retries",
+		async () => {
+			const channel = id();
+			const create = action("create", "1", { channel });
+			const lobby = (await db.apply(create)).game as Game;
+			const transport = {
+				...rest,
+				async board() {
+					return "99";
+				},
+			};
+			await db.publish(lobby, create, transport);
+			const pair = generateKeyPairSync("ed25519");
+			const key = pair.publicKey
+				.export({ format: "der", type: "spki" })
+				.toString("hex")
+				.slice(-64);
+			const now = Math.floor(Date.now() / 1000);
+			const payload = Buffer.from(
+				JSON.stringify({
+					application_id: "90",
+					guild_id: guild,
+					channel_id: channel,
+					user_id: "1",
+					created_at: now,
+					expires_at: now + 60,
+				}),
+			);
+			const headers = {
+				"content-type": "application/json",
+				"x-discord-proxy-payload": payload.toString("base64"),
+				"x-signature-ed25519": sign(null, payload, pair.privateKey).toString(
+					"base64",
+				),
+				"x-signature-timestamp": String(now),
+			};
+			async function run(body: object) {
+				const res = await activity(
+					new Request("https://example.org", {
+						method: "POST",
+						headers,
+						body: JSON.stringify(body),
+					}),
+					"90",
+					key,
+					second,
+					transport,
+				);
+				assert.equal(res.status, 200);
+				return (await res.json()).table;
+			}
+			const start = {
+				op: "start",
+				game: lobby.id,
+				rev: lobby.rev,
+				request: randomUUID(),
+			};
+			await Promise.all([run(start), run(start)]);
+			const started = await db.current(lobby);
+			assert.equal(started.rev, lobby.rev + 1);
+			assert.equal(started.phase, "ACTIVE");
+			const card = started.seats[0].hand[0];
+			const move = {
+				op: "play",
+				game: lobby.id,
+				rev: started.rev,
+				request: randomUUID(),
+				card,
+				choice: legal(started, card)[0].choice,
+			};
+			await Promise.all([
+				run(move),
+				run(move),
+				db.apply(action("play", "1", { ...move, channel })),
+			]);
+			const played = await db.current(lobby);
+			assert.equal(
+				played.events.filter((e) => e.actor === "1" && e.kind === "play")
+					.length,
+				1,
+			);
+			const view = await run({ op: "read" });
+			assert.equal(view.rev, played.rev);
+			assert.equal(view.id, lobby.id);
+			assert.equal(await db.latest(guild, id()), undefined);
+		},
+	);
 	// A spectator cannot acquire the publishing lease on a boardless game.
 	assert.equal(await db.publish(g, action("rules", "99"), rest), "pending");
 	assert.equal((await load()).last_error, null);
@@ -214,13 +303,15 @@ test("PostgreSQL transactions, competing publishers and recovery", async (t) => 
 	const ready = Promise.withResolvers<void>(),
 		release = Promise.withResolvers<void>();
 	let privatePanel = "";
+	const overlappingEdits: number[] = [];
 	await pool.query("UPDATE games SET dirty=true WHERE id=$1", [g.id]);
 	const delayed = processAction(action("hand", after.current), db, {
 		...rest,
 		async reply(panel) {
 			privatePanel = JSON.stringify(panel);
 		},
-		async board() {
+		async board(snapshot) {
+			overlappingEdits.push(snapshot.rev);
 			ready.resolve();
 			await release.promise;
 			return "1";
@@ -236,8 +327,8 @@ test("PostgreSQL transactions, competing publishers and recovery", async (t) => 
 	assert.match(privatePanel, /Forfeited/);
 	assert.ok(!privatePanel.includes(":pick:"));
 	for (const card of next.muck) assert.ok(!privatePanel.includes(card));
-	assert.equal((await load()).dirty, true);
-	await db.publish(next, table, rest);
+	assert.deepEqual(overlappingEdits, [after.rev, next.rev]);
+	assert.equal((await load()).dirty, false);
 	assert.equal((await load()).rendered, next.rev);
 	const deleted = {
 		...rest,

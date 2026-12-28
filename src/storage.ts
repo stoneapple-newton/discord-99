@@ -31,6 +31,13 @@ export class Postgres implements Store {
 		public pool: Pool,
 		private random = Math.random,
 	) {}
+	async latest(guild: string, channel: string) {
+		const result = await this.pool.query(
+			"SELECT state,board FROM games WHERE guild=$1 AND channel=$2 ORDER BY sequence DESC LIMIT 1",
+			[guild, channel],
+		);
+		return read(result.rows[0]);
+	}
 	async current(game: Game) {
 		const result = await this.pool.query(
 			"SELECT state,board FROM games WHERE id=$1 AND guild=$2 AND channel=$3",
@@ -140,7 +147,12 @@ export class Postgres implements Store {
 			c.release();
 		}
 	}
-	async publish(game: Game, a: Action, transport: Transport) {
+	async publish(
+		game: Game,
+		a: Action,
+		transport: Transport,
+		catchUp = true,
+	): Promise<string | undefined> {
 		const lease = randomUUID();
 		const canCreate =
 			a.op === "table" || a.op === "create" || a.op === "rematch";
@@ -199,7 +211,10 @@ export class Postgres implements Store {
 				]);
 				return "pending";
 			}
-			return result.rows[0].dirty ? "pending" : undefined;
+			if (!result.rows[0].dirty) return;
+			// A newer move committed while Discord was editing the board. Its
+			// publisher may have already exited because we held the lease.
+			return catchUp ? this.publish(game, a, transport, false) : "pending";
 		} catch (e) {
 			const failure =
 				e instanceof DeliveryError ? e : new DeliveryError("network");

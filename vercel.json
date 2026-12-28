@@ -1,4 +1,4 @@
 {
 	"outputDirectory": "public",
-	"functions": { "api/interactions.ts": { "maxDuration": 60 } }
+	"functions": { "api/interactions.ts": { "maxDuration": 60 }, "api/activity.ts": { "maxDuration": 60 } }
 }

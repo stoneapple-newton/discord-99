@@ -1,8 +1,8 @@
 import type { Outcome } from "./flow.js";
 import {
 	type Action,
-	CPU,
 	active,
+	CPU,
 	deck,
 	type Game,
 	legal,
@@ -128,7 +128,7 @@ const copy: Record<string, [string, string]> = {
 		"結果未確認，請先用 /99 table 及 /99 hand 查詢。",
 	],
 };
-const lang = (g?: Pick<Game, "zh">) => (k: string) =>
+export const lang = (g?: Pick<Game, "zh">) => (k: string) =>
 	copy[k]?.[g?.zh ? 1 : 0] ?? k;
 const user = (id: string) => (id === CPU ? "🤖 CPU" : `<@${id}>`);
 const row = (...components: object[]) => ({ type: 1, components });
@@ -236,6 +236,10 @@ export function board(g: Game) {
 		),
 	);
 	const rows = [row(...buttons.slice(0, 3))];
+	if (process.env.DISCORD_ACTIVITY === "true")
+		rows.unshift(
+			row(btn(g, "activity", g.zh ? "開啟遊戲" : "Open Game", false, 1)),
+		);
 	if (buttons.length > 3) rows.push(row(...buttons.slice(3)));
 	return panel(
 		lines.join("\n"),

@@ -1,5 +1,6 @@
 node_modules/
 dist/
+public/table.js
 .env*
 !.env.example
 .vercel/

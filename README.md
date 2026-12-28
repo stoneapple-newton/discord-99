@@ -54,7 +54,7 @@ npm run register -- --dry-run
 node --env-file=.env --import tsx scripts/migrate.ts
 ```
 
-5. In Vercel import this repository at its root as **Other**, Node 24.x, install with `npm ci`, build with `npm run build`. The empty public directory keeps static output separate. The function is [api/interactions.ts](api/interactions.ts). Pick a region near PostgreSQL. Set the first four variables in the chosen environment. Use a separate test Discord application and database for preview work. Do not deploy test connection strings or use a browser-exposed variable prefix.
+5. In Vercel import this repository at its root as **Other**, Node 24.x, install with `npm ci`, build with `npm run build`. Vercel serves static files from `public` alongside [api/interactions.ts](api/interactions.ts) and [api/activity.ts](api/activity.ts). Pick a region near PostgreSQL. Set the first four variables in the chosen environment. Use a separate test Discord application and database for preview work. Do not deploy test connection strings or use a browser-exposed variable prefix.
 6. When authorized, deploy and set the Discord Interactions Endpoint URL to `https://<your-host>/api/interactions`. It must accept public HTTPS POST without a login page, redirects or body transformations. Save it and verify Discord accepts the signed PING. Only use a deployment intended to receive public interactions.
 7. Register the command in the selected test guild with the command below. It upserts only /99. With variables exported, `npm run migrate` and `npm run register` are equivalent to the respective Node invocations.
 
@@ -63,6 +63,25 @@ node --env-file=.env --import tsx scripts/register.ts
 ```
 
 Run the [live checklist](docs/features/discord-99/evidence.md#live-checklist) in that server. No Gateway process, web client, scheduler or DM permissions are needed.
+
+## Optional graphical table
+
+The [Activity](docs/features/discord-99/activity.md) shares each channel's latest game with the bot. Select a card to see legal outcomes, then confirm the move or choose Back. Closing the window keeps your seat. Use the bot for creation, cancellation and board repair.
+
+### Local preview
+
+After `npm ci`, run `npm run build` and `npm run preview`. Open http://127.0.0.1:4199 and choose Play vs CPU. Stop the process and run `npm run preview -- --zh` for Traditional Chinese. The preview server uses synthetic local state and the same table renderer. It has no connection to Discord or PostgreSQL. Rebuild after editing the TypeScript client.
+
+### Enable in a test guild
+
+1. Complete bot setup above. Deploy the build with `DISCORD_ACTIVITY=false` initially. The build creates `public/table.js`. No additional database migration is required.
+2. In the same Discord application's Developer Portal, enable Activities, select supported platforms and enable **Proxy Authentication** in Activity settings. Configure a [URL mapping](https://docs.discord.com/developers/activities/development-guides/networking) from `/` to the deployment hostname, including static files and API routes. Use a stable public HTTPS deployment without redirects or a deployment login gate.
+3. Set `DISCORD_ACTIVITY=true` in the test deployment and redeploy. Create a lobby with `/99 create` or refresh an existing board with `/99 table`. Use **Open Game** in the guild text channel. The button launches the embedded app directly. No command registration changes are needed.
+4. Check two accounts, including access to Activities in the channel. Verify separate hands, simultaneous clicks, a bot play reflected in both windows, reconnect, forfeit and rematch. Repeat with `/99 create language:zh-TW` on mobile. Verify that launching in a different channel never reveals the first table.
+
+Discord's [proxy authentication](https://docs.discord.com/developers/activities/development-guides/multiplayer-experience) exchanges the launch ticket and signs identity headers. The server checks the signature, application, timestamps, user, guild and channel on every POST. Never log these headers. This beta feature must be available and enabled. A missing or expired signature returns 401. Reopen the Activity for a fresh session. The client polls every 2.5 seconds while visible. Each poll performs a PostgreSQL read. If board publication fails, use `/99 table` to repair it.
+
+To roll back, unset `DISCORD_ACTIVITY` or set it to `false`, redeploy and use `/99 table` to refresh existing boards. Disable Activities in the portal if desired. Existing matches remain playable through messages.
 
 ## Recovery and operation
 

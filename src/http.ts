@@ -91,6 +91,7 @@ function parse(raw: unknown): Action | null {
 						"table",
 					]
 				: [
+						"activity",
 						"join",
 						"leave",
 						"start",
@@ -183,6 +184,14 @@ export async function handle(
 					allowed_mentions: { parse: [] },
 				},
 			});
+		if (a.op === "activity") {
+			if (process.env.DISCORD_ACTIVITY === "true")
+				return Response.json({ type: 12 });
+			return Response.json({
+				type: 4,
+				data: { flags: 64, content: "Activity unavailable. 請使用訊息介面。" },
+			});
+		}
 		schedule(a, raw.token);
 		if (a.game && !a.message) return Response.json({ type: 6 });
 		return Response.json({ type: 5, data: { flags: 64 } });
